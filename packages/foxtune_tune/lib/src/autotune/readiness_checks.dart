@@ -66,8 +66,7 @@ String? _sensorProblem(TuneState tune, TuneValueResolver resolver) {
 
   // rusEFI does not: "Narrow Band" is one of its presets for the analog
   // input's calibration, not a type. A CAN wideband bypasses that input.
-  final canWideband = setting('enableAemXSeries');
-  if (canWideband?.optionLabel == 'yes') return null;
+  if (_isOn(setting('enableAemXSeries'))) return null;
 
   final input = setting('afr_hwChannel');
   final v1 = setting('afr_v1')?.value;
@@ -166,12 +165,17 @@ String? _displayUnitAxes(
 /// likely lean, as soon as they are reset.
 String? _longTermTrims(TuneState tune, TuneValueResolver resolver) {
   const name = 'ltft_correctionEnabled';
-  final ltft = SettingView.of(tune, name, resolver: resolver);
-  if (ltft?.optionLabel != 'yes') return null;
+  if (!_isOn(SettingView.of(tune, name, resolver: resolver))) return null;
   return 'Long-term fuel trims are applied on top of the VE table, and '
       'autotuning cannot see them. Turn off '
       '"${_dialogLabel(tune.definition, name)}" to autotune.';
 }
+
+/// Whether [setting], an on/off bit, is on. One the definition lacks is not.
+///
+/// Read from the bit rather than its label, which is "yes" in rusEFI's
+/// definition and "true" in epicEFI's.
+bool _isOn(SettingView? setting) => (setting?.optionIndex ?? 0) != 0;
 
 /// What the definition's settings screens call [constant].
 String _dialogLabel(IniDocument definition, String constant) {

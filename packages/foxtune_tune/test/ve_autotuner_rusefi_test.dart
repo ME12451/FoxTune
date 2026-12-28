@@ -16,6 +16,7 @@ import 'package:test/test.dart';
 /// own load channel, no dead-sensor filter, and a narrowband that is a
 /// calibration preset rather than a sensor type.
 void main() {
+  late String source;
   late IniDocument doc;
 
   setUpAll(() {
@@ -23,9 +24,8 @@ void main() {
       File('packages/foxtune_ini/test/fixtures/rusefi_uaefi.ini'),
       File('../foxtune_ini/test/fixtures/rusefi_uaefi.ini'),
     ];
-    doc = IniParser().parse(
-      candidates.firstWhere((f) => f.existsSync()).readAsStringSync(),
-    );
+    source = candidates.firstWhere((f) => f.existsSync()).readAsStringSync();
+    doc = IniParser().parse(source);
   });
 
   /// A seeded tune: Metric, speed density, a CAN wideband, no long-term
@@ -116,6 +116,27 @@ void main() {
       final tune = seeded();
       choose(tune, 'ltft_correctionEnabled', 'yes');
       expect(arm(tune).readiness.reason, contains('"Apply Correction"'));
+    });
+
+    test('reads on/off settings whatever they are labelled', () {
+      // epicEFI's definition says "false" and "true" for the same bits.
+      final relabelled = IniParser().parse(
+        source.replaceAll('"no", "yes"', '"false", "true"'),
+      );
+      TuneState asEpicEfi(TuneState tune) => TuneState.fromPages(relabelled, [
+            for (var page = 1; page <= tune.pageCount; page++) tune.page(page),
+          ]);
+
+      // The CAN wideband a seeded tune has is still an O2 input...
+      expect(arm(asEpicEfi(seeded())).readiness.reason, isNull);
+
+      // ...and long-term trims still refuse.
+      final trimmed = seeded();
+      choose(trimmed, 'ltft_correctionEnabled', 'yes');
+      expect(
+        arm(asEpicEfi(trimmed)).readiness.reason,
+        contains('"Apply Correction"'),
+      );
     });
   });
 

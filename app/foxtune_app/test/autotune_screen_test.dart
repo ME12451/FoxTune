@@ -139,17 +139,18 @@ void main() {
   TableView veOf(TuneState state) =>
       TableView.of(state, doc.tableNamed('veTable1Tbl')!)!;
 
-  EcuConnected connectionFor({EcuFamily? family}) => EcuConnected(
-    port: const EcuPort(address: '/dev/ttyACM0'),
-    identification: EcuIdentification(
-      signature: doc.identity.signature!,
-      version: 'Speeduino test',
-      family: family,
-    ),
-    signatureStatus: SignatureStatus.matched,
-    expectedSignature: doc.identity.signature,
-    definition: doc,
-  );
+  EcuConnected connectionFor({EcuFamily? family, String? signature}) =>
+      EcuConnected(
+        port: const EcuPort(address: '/dev/ttyACM0'),
+        identification: EcuIdentification(
+          signature: signature ?? doc.identity.signature!,
+          version: 'Speeduino test',
+          family: family,
+        ),
+        signatureStatus: SignatureStatus.matched,
+        expectedSignature: doc.identity.signature,
+        definition: doc,
+      );
 
   /// A realtime sample with everything the `[VeAnalyze]` filters read.
   RealtimeSnapshot sample({
@@ -208,6 +209,7 @@ void main() {
     bool realtimeDependsOnTune = false,
     Size size = const Size(1400, 1200),
     EcuFamily? family,
+    String? signature,
     Object? sendFailure,
   }) async {
     await tester.binding.setSurfaceSize(size);
@@ -219,7 +221,8 @@ void main() {
           () => _FakeTuneController(tune, ecu, failure: sendFailure),
         ),
         connectionProvider.overrideWith(
-          () => _Connection(connectionFor(family: family)),
+          () =>
+              _Connection(connectionFor(family: family, signature: signature)),
         ),
         writePermissionProvider.overrideWithValue(permission),
         realtimeMonitorProvider.overrideWithValue(null),
@@ -243,7 +246,9 @@ void main() {
         child: MaterialApp(
           theme: brandTheme(Brightness.light),
           home: Scaffold(
-            body: AutotuneScreen(connection: connectionFor(family: family)),
+            body: AutotuneScreen(
+              connection: connectionFor(family: family, signature: signature),
+            ),
           ),
         ),
       ),
@@ -299,6 +304,18 @@ void main() {
     tester,
   ) async {
     await pumpAutotune(tester, family: EcuFamily.other);
+
+    expect(find.textContaining('not yet available'), findsOneWidget);
+    expect(find.text('Start autotune'), findsNothing);
+  });
+
+  testWidgets('is not offered for epicEFI, though it connects as rusEFI', (
+    tester,
+  ) async {
+    await pumpAutotune(
+      tester,
+      signature: 'epicEFI master.2026.09.11.uaefi.123456789',
+    );
 
     expect(find.textContaining('not yet available'), findsOneWidget);
     expect(find.text('Start autotune'), findsNothing);
