@@ -12,12 +12,14 @@ import 'package:foxtune_app/src/dashboard/live_demand.dart';
 import 'package:foxtune_app/src/definitions/definition_library.dart';
 import 'package:foxtune_app/src/logging/log_controller.dart';
 import 'package:foxtune_app/src/logging/log_files.dart';
+import 'package:foxtune_app/src/logging/log_profiles.dart';
 import 'package:foxtune_app/src/storage/json_store.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
 import 'package:foxtune_protocol/io.dart';
 import 'package:foxtune_protocol/testing.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
+import 'package:foxtune_tune/foxtune_tune.dart' show MslChannels, MslLog;
 
 /// The connection on an isolate of its own, as the app makes it: commands,
 /// live data and logging all on an `EcuWorker`, against a simulated Speeduino
@@ -135,6 +137,62 @@ void main() {
     expect(session.error, isNull);
     expect(session.rows, greaterThan(5));
     expect(File(session.path!).readAsLinesSync(), hasLength(4 + session.rows));
+  });
+
+  test('the worker uses the selected profile for its MSL columns', () async {
+    final container = containerFor();
+    await connect(container);
+    final provider = logProfilesProvider(
+      container.read(connectionProvider) as EcuConnected,
+    );
+    await container.read(provider.future);
+    const profile = LogProfile(
+      name: 'Two channels',
+      groups: {'rpm': 4, 'map': 1},
+    );
+    await container
+        .read(provider.notifier)
+        .save(
+          const LogProfiles(
+            profiles: {'Two channels': profile},
+            activeName: 'Two channels',
+          ),
+        );
+    final log = container.read(logSessionProvider.notifier);
+    await log.start();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await log.stop();
+    final session = container.read(logSessionProvider);
+    expect(session.error, isNull);
+    expect(session.rows, greaterThan(0));
+    final msl = MslLog.parse(File(session.path!).readAsStringSync());
+    expect(msl.labels, unorderedEquals(['Time', 'RPM', 'MAP']));
+    expect(MslChannels(msl, speeduino).held, {'map'});
+  });
+
+  test('an unavailable profile explains why recording did not start', () async {
+    final container = containerFor();
+    await connect(container);
+    final provider = logProfilesProvider(
+      container.read(connectionProvider) as EcuConnected,
+    );
+    await container.read(provider.future);
+    const profile = LogProfile(name: 'Old INI', groups: {'gone': 1});
+    await container
+        .read(provider.notifier)
+        .save(
+          const LogProfiles(
+            profiles: {'Old INI': profile},
+            activeName: 'Old INI',
+          ),
+        );
+    await container.read(logSessionProvider.notifier).start();
+    final session = container.read(logSessionProvider);
+    expect(session.recording, isFalse);
+    expect(
+      session.error,
+      'The selected log profile has no enabled channels in this INI.',
+    );
   });
 
   /// The live data reads the ECU has answered, as (offset, count).

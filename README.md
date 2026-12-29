@@ -374,6 +374,28 @@ would be blank for the entire log - a channel the ECU cannot report, or one whos
 condition is false, is left out and listed instead. Rows are flushed as they are recorded, so
 a log survives the session ending abruptly, which is when it matters most.
 
+### Log profiles
+
+Open **Log profiles** next to **Record** to choose which channels to keep. Search by label
+or channel name, select several channels and assign them to one of four groups. Set a rate
+in Hz for each group, or use 0 to turn it off. Saving selects that profile for the next
+recording. FoxTune keeps profiles on this device for each ECU family. Choose **All INI
+channels** to go back to the app's **Log rate** setting.
+
+The fastest group sets the row rate for one `.msl` file. Slower groups repeat their last
+reading between updates. **Live data rate** limits how often the ECU is read (30 Hz by
+default), and a slow link can lower that further. Requesting 100 Hz with a 30 Hz limit
+still gives at most 30 fresh samples a second.
+
+For [log replay](#replaying-a-log), record all autotune inputs at the fastest rate.
+Replay refuses a log if it omits an input the definition normally logs or if the profile
+can repeat a stale input. Other channels can run more slowly. When in doubt, record
+**All INI channels**.
+
+To share a profile, choose **Export CSV** from its menu. **Import CSV** opens it for
+review before saving. Use the header `group,rate_hz,channel` and one row per INI channel
+identifier, for example `1,20,rpm`. A row such as `2,5,` sets the rate for an empty group.
+
 ## Table files
 
 Individual tables import and export as TunerStudio `.table` files - a

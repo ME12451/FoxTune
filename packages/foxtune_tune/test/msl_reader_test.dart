@@ -157,6 +157,26 @@ void main() {
       expect(channels.unmatched, ['Spare']);
     });
 
+    test('a profile can select only the second of two identical headings', () {
+      final doc = IniParser().parse(_source.replaceFirst('"AFR"', '"RPM"'));
+      final writer = MslLogWriter.forDefinition(doc, channelRates: {'afr': 25});
+      final log = MslLog.parse('${writer.header()}0\t14.7\n');
+      final channels = MslChannels(log, doc);
+      expect(channels.row(0)('afr'), 14.7);
+      expect(channels.row(0)('rpm'), isNull);
+      expect(channels.held, isEmpty);
+    });
+
+    test('broken profile data cannot turn into a single-rate log', () {
+      for (final rates in ['time=20', 'time=20 rpm=0', 'time=20 rpm=?']) {
+        expect(
+          () =>
+              MslLog.parse('"FoxTune profile Hz: $rates"\nTime\tRPM\n0\t800\n'),
+          throwsFormatException,
+        );
+      }
+    });
+
     test('a heading that is a channel\'s own name is matched to it', () {
       final channels = channelsOf('Time\tdoubled\n0\t42\n');
 
