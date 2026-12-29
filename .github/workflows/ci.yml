@@ -22,12 +22,12 @@ env:
   # Pinned rather than tracking stable: the Android build's Gradle, AGP and
   # Kotlin versions follow this Flutter's project template, so a Flutter bump
   # moves them too. See the Android section of BUILDING.md.
-  FLUTTER_VERSION: 3.47.5
+  FLUTTER_VERSION: 3.50.4
   # The Dart SDK that Flutter release ships, for the core job. The formatter's
   # output changes between SDK releases, so tracking stable would let the core
   # packages and the app disagree about what "formatted" means. Bump the two
   # together.
-  DART_VERSION: 3.13.4
+  DART_VERSION: 3.14.4
 
 # Every action is pinned to a commit, with its version alongside for
 # Dependabot to keep current. A tag can be moved to other code, and these run

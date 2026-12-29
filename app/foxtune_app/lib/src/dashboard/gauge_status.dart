@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Severity of a reading relative to its configured limits.
 enum GaugeStatus {

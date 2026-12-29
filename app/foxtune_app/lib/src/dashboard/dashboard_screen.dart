@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../connection/connection_state.dart';
 import '../logging/record_button.dart';

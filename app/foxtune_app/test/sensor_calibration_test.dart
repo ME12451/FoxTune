@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/calibration/sensor_calibration_panel.dart';
@@ -17,6 +16,7 @@ import 'package:foxtune_protocol/io.dart';
 import 'package:foxtune_protocol/testing.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _FakeTuneController extends TuneController {
   _FakeTuneController(this._tune);

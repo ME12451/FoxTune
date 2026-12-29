@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/app_settings/app_settings.dart';
 import 'package:foxtune_app/src/dashboard/gauge_appearance.dart';
 import 'package:foxtune_app/src/dashboard/gauge_status.dart';
 import 'package:foxtune_app/src/dashboard/layout/dashboard_layout.dart';
+import 'package:material_ui/material_ui.dart';
 
 GaugeAppearance _roundTrip(GaugeAppearance look) =>
     GaugeAppearance.fromJson(jsonDecode(jsonEncode(look.toJson())));

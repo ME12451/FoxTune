@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart' show EcuFamily;
 import 'package:foxtune_transport/foxtune_transport.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_settings/app_settings.dart';
 import '../app_settings/app_settings_screen.dart';

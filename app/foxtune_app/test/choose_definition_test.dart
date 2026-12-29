@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/connection/connection_controller.dart';
@@ -7,6 +6,7 @@ import 'package:foxtune_app/src/definitions/choose_definition.dart';
 import 'package:foxtune_app/src/files/file_saving.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Connected to an ECU whose definition has not been found yet.
 class _NeedsDefinition extends ConnectionController {
