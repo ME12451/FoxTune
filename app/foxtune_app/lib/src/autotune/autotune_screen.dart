@@ -34,11 +34,8 @@ class AutotuneScreen extends ConsumerWidget {
       error: (error, _) => _Message(text: '$error'),
       data: (tune) {
         if (tune == null) return const _Message(text: 'No tune loaded.');
-        // Another firmware's definition may describe autotuning too, but its
-        // filters, channels and sensor settings have only been checked for
-        // Speeduino and rusEFI. Offering it unchecked would mean correcting a
-        // fuel table on trust.
-        if (connection.identification.family == EcuFamily.other) {
+        final ecu = connection.identification;
+        if (!_checkedOn(ecu.family, ecu.signature)) {
           return const _Message(
             text:
                 'Autotune is not yet available for this ECU. It has been '
@@ -71,6 +68,19 @@ class AutotuneScreen extends ConsumerWidget {
   }
 }
 
+/// Whether autotuning has been checked on the firmware [signature] names.
+///
+/// Another firmware's definition may describe autotuning too, but its filters,
+/// channels and sensor settings have only been checked for Speeduino and
+/// rusEFI. Offering it unchecked would mean correcting a fuel table on trust.
+///
+/// epicEFI is in rusEFI's family because the two share a handshake, but its
+/// definition is its own. Builds up to at least August 2026 sign as rusEFI and
+/// cannot be told apart here.
+bool _checkedOn(EcuFamily family, String signature) =>
+    family != EcuFamily.other &&
+    !signature.trim().toLowerCase().startsWith('epicefi');
+
 /// Whether corrections to [tune]'s VE table can go to the ECU's RAM as they
 /// are made: whether the definition declares a write for its page.
 bool _canSend(TuneState tune) {
@@ -90,9 +100,8 @@ class OfflineAutotunePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tune = ref.watch(tuneProvider).value;
     if (tune == null) return const _Message(text: 'No tune loaded.');
-    // As live: checked for these two firmwares only.
     final signature = tune.definition.identity.signature ?? '';
-    if (EcuFamily.of(signature) == EcuFamily.other) {
+    if (!_checkedOn(EcuFamily.of(signature), signature)) {
       return const _Message(
         text:
             'Autotune is not yet available for this firmware. It has been '

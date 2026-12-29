@@ -36,9 +36,12 @@ class AnalyzeCollector {
   void add(String key, String value) {
     switch (key) {
       case 'veAnalyzeMap':
+        // The first declaration counts. The `#if LAMBDA` branch not in use is
+        // already gone, so any that follow name other tables a tuner could
+        // pick: epicEFI lists its main VE table, then its switched, MAF and
+        // idle ones.
+        if (_table?.isNotEmpty ?? false) return;
         final tokens = splitTopLevel(value);
-        // A second declaration replaces the first: the file declares one per
-        // `#if LAMBDA` branch, and only the surviving branch should count.
         _table = tokens.isNotEmpty ? unquote(tokens[0]) : null;
         _targetTable = tokens.length > 1 ? unquote(tokens[1]) : '';
         _measuredChannel = tokens.length > 2 ? unquote(tokens[2]) : '';

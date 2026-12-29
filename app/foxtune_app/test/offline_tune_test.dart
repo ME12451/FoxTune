@@ -358,31 +358,34 @@ void main() {
     });
   });
 
-  testWidgets('autotuning is not offered for a firmware it does not know', (
-    tester,
-  ) async {
-    final other = IniParser(defined: {'CELSIUS'}).parse(
-      File('assets/speeduino.ini')
-          .readAsStringSync()
-          .replaceFirst('"${doc.identity.signature}"', '"MS3 Format 0566.05"'),
-    );
-    final container = ProviderContainer(
-      overrides: overrides(_Connection(const EcuDisconnected())),
-    );
-    addTearDown(container.dispose);
-    container
-        .read(offlineTuneProvider.notifier)
-        .open(TuneState.empty(other), 'other.msq');
+  for (final signature in [
+    'MS3 Format 0566.05',
+    'epicEFI master.2026.09.11.uaefi.123456789',
+  ]) {
+    testWidgets('autotuning is not offered for $signature', (tester) async {
+      final other = IniParser(defined: {'CELSIUS'}).parse(
+        File('assets/speeduino.ini')
+            .readAsStringSync()
+            .replaceFirst('"${doc.identity.signature}"', '"$signature"'),
+      );
+      final container = ProviderContainer(
+        overrides: overrides(_Connection(const EcuDisconnected())),
+      );
+      addTearDown(container.dispose);
+      container
+          .read(offlineTuneProvider.notifier)
+          .open(TuneState.empty(other), 'other.msq');
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const MaterialApp(home: Scaffold(body: OfflineAutotunePane())),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: OfflineAutotunePane())),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.textContaining('not yet available'), findsOneWidget);
-    expect(find.text('Replay a log'), findsNothing);
-  });
+      expect(find.textContaining('not yet available'), findsOneWidget);
+      expect(find.text('Replay a log'), findsNothing);
+    });
+  }
 }

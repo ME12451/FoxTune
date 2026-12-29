@@ -386,6 +386,19 @@ page = 1
     });
   });
 
+  test('autotunes the first table when a definition lists several', () {
+    // As epicEFI does, with its idle table last.
+    final analyze = IniParser().parse('''
+[VeAnalyze]
+  veAnalyzeMap = veTableTbl, afrTableTbl, afrGasolineScale, ego, { 1 }
+  veAnalyzeMap = veTableMafTbl, afrTableTbl, afrGasolineScale, ego, { 1 }
+  veAnalyzeMap = idleVeTableTbl, afrTableTbl, afrGasolineScale, ego, { 1 }
+  filter = minClt, "Minimum CLT", coolant, <, 60, , true
+''').veAnalyze!;
+    expect(analyze.table, 'veTableTbl');
+    expect(analyze.filters, hasLength(1));
+  });
+
   group('autotune filters', () {
     IniAnalyzeFilter filter(String line) => IniParser()
         .parse('[VeAnalyze]\n'
