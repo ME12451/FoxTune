@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_settings/map_colours.dart';
 import '../motion/gliding_value.dart';

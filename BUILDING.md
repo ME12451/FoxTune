@@ -2,12 +2,12 @@
 
 ## Prerequisites
 
-The Flutter SDK, which bundles Dart. FoxTune is developed against **Flutter 3.47 / Dart 3.13**.
+The Flutter SDK, which bundles Dart. FoxTune is developed against **Flutter 3.50 / Dart 3.14**.
 
 ```sh
 # Linux, no package manager needed
-curl -LO https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.5-stable.tar.xz
-tar -xf flutter_linux_3.47.5-stable.tar.xz -C ~
+curl -LO https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.4-stable.tar.xz
+tar -xf flutter_linux_3.50.4-stable.tar.xz -C ~
 export PATH="$HOME/flutter/bin:$PATH"   # add this to your shell profile
 flutter doctor          # must show the Linux toolchain as ✓ before building
 ```
@@ -255,7 +255,7 @@ runs at about 7 samples a second. A board over USB does not have this limit.
 ## Android
 
 The Android build uses the Gradle, Android Gradle plugin and Kotlin versions of the pinned
-Flutter's own project template - Gradle 9.3.1, AGP 9.1.0 and Kotlin 2.4.0 for Flutter 3.47.5 -
+Flutter's own project template - Gradle 9.5.0, AGP 9.3.1 and Kotlin 2.4.20 for Flutter 3.50.4 -
 since that is the combination Flutter tests. When Flutter is bumped, move them to what its
 template then uses: `templateDefaultGradleVersion`, `templateAndroidGradlePluginVersion` and
 `templateKotlinGradlePluginVersion` in the SDK's `packages/flutter_tools/lib/src/android/gradle_utils.dart`.

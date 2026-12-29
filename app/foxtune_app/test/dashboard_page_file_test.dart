@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/dashboard/gauge_appearance.dart';
 import 'package:foxtune_app/src/dashboard/layout/dashboard_layout.dart';
 import 'package:foxtune_app/src/dashboard/layout/grid.dart';
 import 'package:foxtune_app/src/dashboard/layout/page_file.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _dwellLimits = GaugeLimits(min: 0, max: 10, decimals: 1, warnAbove: 8);
 const _rpmLimits = GaugeLimits(

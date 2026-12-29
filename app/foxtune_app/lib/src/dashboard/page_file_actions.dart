@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../files/file_saving.dart';
 import 'gauge_status.dart';

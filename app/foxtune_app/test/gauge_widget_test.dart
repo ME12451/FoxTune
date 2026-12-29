@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/branding/brand_theme.dart';
@@ -14,6 +13,7 @@ import 'package:foxtune_app/src/dashboard/stat_tile.dart';
 import 'package:foxtune_app/src/dashboard/time_graph.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget wrap(Widget child, {Brightness brightness = Brightness.light}) =>
     MaterialApp(

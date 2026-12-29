@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The brand's pink - see `branding/README.md`.
 const brandPink = Color(0xFFFF2E6E);

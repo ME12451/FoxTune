@@ -30,6 +30,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Flutter's Material widgets and theming, which moved out of the SDK into a
+  # package of their own. Flutter 3.50 deprecates the SDK's copy.
+  material_ui: ^1.14.0
   flutter_riverpod: ^3.4.3
   foxtune_ini:
     path: ../../packages/foxtune_ini

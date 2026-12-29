@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/motion/motion.dart';
@@ -6,6 +5,7 @@ import 'package:foxtune_app/src/tune/surface_view.dart';
 import 'package:foxtune_app/src/tune/table_grid.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _source = '''
 [MegaTune]
