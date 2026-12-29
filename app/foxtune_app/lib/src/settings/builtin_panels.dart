@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dashboard/gauge_status.dart';
 import 'setting_field.dart';

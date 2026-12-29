@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/dashboard/gauge_catalog.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_app/src/dashboard/gauge_status.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   _temperatureUnitTests();

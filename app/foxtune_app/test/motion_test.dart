@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtune_app/src/app_settings/grid_wallpaper.dart';
 import 'package:foxtune_app/src/app_settings/motion_settings.dart';
@@ -16,6 +15,7 @@ import 'package:foxtune_app/src/motion/motion.dart';
 import 'package:foxtune_app/src/motion/transitions.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _lively = Motion(
   liveData: true,

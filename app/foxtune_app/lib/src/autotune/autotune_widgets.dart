@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A labelled count in a status strip.
 class AutotuneStat extends StatelessWidget {

@@ -24,7 +24,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +43,7 @@ import 'package:foxtune_protocol/testing.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fixtures/speeduino_dashboard.dart';
 

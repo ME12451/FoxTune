@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dashboard/gauge_appearance.dart';
 import '../dashboard/gauge_status.dart';
