@@ -88,6 +88,15 @@ void main() {
       // The recorder supplies it from its own clock.
       expect(writer.columns.first.channel, 'time');
     });
+
+    test('an empty profile gives a readable error before opening a file', () {
+      expect(
+        () => MslLogWriter.forDefinition(definition,
+            probe: sampleWith(), channelRates: {'ghost': 50, 'rpm': 0}),
+        throwsA(isA<EmptyLogProfileException>().having((e) => e.toString(),
+            'message', 'None of the selected channels are available.')),
+      );
+    });
   });
 
   group('header', () {
@@ -277,6 +286,29 @@ void main() {
       }
       await slow.stop();
       expect(slow.rowCount, 30);
+    });
+
+    test('late polls never leave a held value in the fastest group', () async {
+      final recorder = LogRecorder(
+        definition: definition,
+        // The probe drops ghost, so the real row rate is 50 Hz.
+        channelRates: {'rpm': 50, 'clt': 10, 'ghost': 100},
+      );
+      final file = File('${dir.path}/late.msl');
+      final start = DateTime.utc(2026);
+      await recorder.start(file, probe: sampleWith());
+      for (final ms in [0, 45, 82, 85]) {
+        recorder.add(sampleWith(
+          rpm: 1000 + ms,
+          clt: ms + 40,
+          at: start.add(Duration(milliseconds: ms)),
+        ));
+      }
+      await recorder.stop();
+      final log = MslLog.parse(file.readAsStringSync());
+      expect(log.column(log.indexOf('RPM')!), [1000, 1045, 1082, 1085]);
+      expect(log.column(log.indexOf('CLT')!), [0, 0, 0, 0]);
+      expect(MslChannels(log, definition).held, {'clt'});
     });
 
     test('refuses to start twice', () async {

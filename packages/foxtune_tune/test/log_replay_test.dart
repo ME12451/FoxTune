@@ -55,6 +55,7 @@ void main() {
     List<({double rpm, double map})> points, {
     double secondsEach = 20,
     double step = 0.05,
+    Map<String, int> channelRates = const {},
   }) {
     final decoder = RealtimeDecoder(
       doc.outputChannels,
@@ -72,6 +73,7 @@ void main() {
       doc,
       probe: sample(0, points.first),
       constantResolver: engine.resolve,
+      channelRates: channelRates,
     );
     final log = StringBuffer(writer.header());
     var t = 0.0;
@@ -387,6 +389,45 @@ void main() {
           broken.skipped['Settling'], greaterThan(steady.skipped['Settling']!));
     });
 
+    test('only the inputs to replay have to be fresh on every row', () {
+      final r = rig(veError: -10);
+      final tune = TuneState.fromPages(doc, r.ecu.pages);
+      final rates = {
+        for (final name in [
+          'rpm',
+          'fuelLoad',
+          'VE1',
+          'coolant',
+          'engine',
+          'pulseWidth',
+          'afr',
+          'egoCorrection',
+        ])
+          name: 20,
+        'iat': 5,
+      };
+      LogReplayResult replay(Map<String, int> profile, {String custom = ''}) {
+        final log = record(doc, r.ecu, r.engine, [pointsOn(veOf(tune)).first],
+            secondsEach: 3, channelRates: profile);
+        return LogReplay.analyse(
+          tune: tune,
+          log: MslLog.parse(log),
+          settings: AutotuneSettings(customFilter: custom),
+        );
+      }
+
+      expect(replay(rates).changes, isNotEmpty);
+      expect(replay({...rates}..remove('iat')).changes, isNotEmpty);
+      expect(replay(rates, custom: 'iat > 60').blockedReason, contains('iat'));
+      for (final channel in rates.keys.where((name) => name != 'iat')) {
+        final result = replay({...rates, channel: 5});
+        expect(result.blockedReason, contains('"$channel"'));
+        expect(result.preview, isNull);
+        expect(LogReplay.applyTo(tune, result), isFalse);
+      }
+      expect(tune.isDirty, isFalse);
+    });
+
     group('refuses', () {
       late ({FakeSpeeduino ecu, TunedEngineSimulation engine}) r;
       late TuneState tune;
@@ -422,6 +463,48 @@ void main() {
           log: MslLog.parse(withoutColumn(text, 'AFR')),
         );
         expect(result.blockedReason, contains('"afr"'));
+      });
+
+      for (final entry in {
+        'CLT': 'coolant',
+        'Engine': 'engine',
+        'Correction_AFR': 'egoCorrection',
+        'PW': 'pulseWidth',
+      }.entries) {
+        test('a log missing ${entry.key}, even without a profile banner', () {
+          final result = LogReplay.analyse(
+            tune: tune,
+            log: MslLog.parse(withoutColumn(text, entry.key)),
+          );
+          expect(result.blockedReason, contains('"${entry.value}"'));
+          expect(result.used, 0);
+          expect(result.preview, isNull);
+        });
+      }
+
+      test('a missing channel used by the custom filter', () {
+        final result = LogReplay.analyse(
+          tune: tune,
+          log: MslLog.parse(withoutColumn(text, 'IAT')),
+          settings: const AutotuneSettings(customFilter: 'iat > 60'),
+        );
+        expect(result.blockedReason, contains('"iat"'));
+      });
+
+      test('a blank filter cell is skipped and settling starts again', () {
+        final lines = text.split('\n');
+        final index = lines[2].split('\t').indexOf('CLT');
+        final row = lines[24].split('\t')..[index] = '';
+        lines[24] = row.join('\t');
+        final result = LogReplay.analyse(
+          tune: tune,
+          log: MslLog.parse(lines.join('\n')),
+        );
+        final full = LogReplay.analyse(tune: tune, log: MslLog.parse(text));
+        expect(result.skipped['No reading of "coolant"'], 1);
+        expect(
+            result.skipped['Settling'], greaterThan(full.skipped['Settling']!));
+        expect(result.used, greaterThan(0));
       });
 
       test('a log in another temperature scale', () {
@@ -478,7 +561,27 @@ void main() {
         final tune = TuneState.fromPages(doc, ecu.pages);
         final ve = TableView.of(tune, doc.tableNamed('veTableTbl')!)!;
         final point = (rpm: ve.xAt(6)!, map: ve.yAt(9)!);
-        final log = MslLog.parse(record(doc, ecu, engine, [point]));
+        final text = record(doc, ecu, engine, [point]);
+        final log = MslLog.parse(text);
+
+        // The trim and measured channel are computed. Only one of the two
+        // mixture channels is needed, according to the tune's display mode.
+        final missing = MslLog.parse(withoutColumn(text, 'Gego'));
+        expect(LogReplay.analyse(tune: tune, log: missing).blockedReason,
+            contains('"Gego"'));
+        final mixture = lambda ? 'lambdaValue' : 'afrGasolineScale';
+        final rates = {
+          for (final entry in doc.datalog) entry.channel: 20,
+        }..remove(lambda ? 'afrGasolineScale' : 'lambdaValue');
+        LogReplayResult replayWith(String slow) => LogReplay.analyse(
+              tune: tune,
+              log: MslLog.parse(record(doc, ecu, engine, [point],
+                  secondsEach: 2, channelRates: {...rates, slow: 5})),
+            );
+        expect(replayWith('intake').blockedReason, isNull);
+        for (final channel in [mixture, 'Gego', 'afrTableYAxis']) {
+          expect(replayWith(channel).blockedReason, contains('"$channel"'));
+        }
 
         final result = LogReplay.analyse(tune: tune, log: log);
 

@@ -1,9 +1,18 @@
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
 
+/// A profile cannot record any of the channels the ECU currently supplies.
+/// The worker sends this description across the isolate as text.
+class EmptyLogProfileException implements Exception {
+  const EmptyLogProfileException();
+
+  @override
+  String toString() => 'None of the selected channels are available.';
+}
+
 /// Formats realtime samples as a MegaLogViewer-compatible `.msl` log.
 ///
-/// `.msl` is a tab-separated text file: two quoted banner lines, a row of
+/// `.msl` is a tab-separated text file: quoted banner lines, a row of
 /// column headings, a row of units, then one row per sample.
 ///
 /// Which columns appear, what they are called and how they are formatted all
@@ -15,6 +24,7 @@ class MslLogWriter {
     required this.columns,
     required this.units,
     required this.dropped,
+    required this.channelRates,
   });
 
   /// Builds a writer for [definition].
@@ -28,19 +38,24 @@ class MslLogWriter {
   ///
   /// Everything excluded is listed in [dropped] so it is visible rather than
   /// quietly missing.
+  ///
+  /// A nonempty [channelRates] selects a profile. Throws
+  /// [EmptyLogProfileException] if no enabled channel survives the probe.
   factory MslLogWriter.forDefinition(
     IniDocument definition, {
     RealtimeSnapshot? probe,
     double? Function(String name)? constantResolver,
-    Set<String>? selectedChannels,
+    Map<String, int> channelRates = const {},
   }) {
     final columns = <IniDatalogEntry>[];
     final dropped = <String>[];
+    final recordedRates = <String, int>{};
 
     for (final entry in definition.datalog) {
+      final rate = channelRates[entry.channel];
       if (entry.channel != _timeChannel &&
-          selectedChannels != null &&
-          !selectedChannels.contains(entry.channel)) {
+          channelRates.isNotEmpty &&
+          (rate == null || rate <= 0)) {
         continue;
       }
       final condition = entry.condition;
@@ -63,6 +78,13 @@ class MslLogWriter {
         continue;
       }
       columns.add(entry);
+      if (entry.channel != _timeChannel && rate != null) {
+        recordedRates[entry.channel] = rate;
+      }
+    }
+
+    if (channelRates.isNotEmpty && recordedRates.isEmpty) {
+      throw const EmptyLogProfileException();
     }
 
     return MslLogWriter._(
@@ -78,6 +100,7 @@ class MslLogWriter {
               : _computedUnits(definition, entry.channel),
       },
       dropped: dropped,
+      channelRates: recordedRates,
     );
   }
 
@@ -96,6 +119,19 @@ class MslLogWriter {
   /// Channels excluded, and why they would have been blank.
   final List<String> dropped;
 
+  /// Profile rates for columns that survived the probe, excluding the clock.
+  final Map<String, int> channelRates;
+
+  /// The clock and the fastest group get a fresh sample on every row.
+  late final int? rowRate = channelRates.isEmpty
+      ? null
+      : channelRates.values.reduce((a, b) => a > b ? a : b);
+
+  /// A profile can select just one of several channels with the same label.
+  /// Give each column's identifier and rate in order, leaving the headings
+  /// other log viewers use untouched.
+  static const profilePrefix = 'FoxTune profile Hz: ';
+
   /// Units for a computed channel: its own, or its gauge's where it declares
   /// none.
   ///
@@ -108,12 +144,20 @@ class MslLogWriter {
     return definition.gaugeForChannel(channel)?.units ?? '';
   }
 
-  /// The four header lines, newline-terminated.
+  /// The header lines, newline-terminated.
   String header({DateTime? capturedAt}) {
     final when = capturedAt ?? DateTime.now();
     final buffer = StringBuffer()
       ..writeln('"$signature"')
-      ..writeln('"Capture Date: ${when.toUtc().toIso8601String()}"')
+      ..writeln('"Capture Date: ${when.toUtc().toIso8601String()}"');
+    if (rowRate case final fastest?) {
+      final rates = [
+        for (final c in columns)
+          '${c.channel}=${channelRates[c.channel] ?? fastest}',
+      ];
+      buffer.writeln('"$profilePrefix${rates.join(' ')}"');
+    }
+    buffer
       ..writeln([for (final c in columns) c.label].join('\t'))
       ..writeln([for (final c in columns) units[c.channel] ?? ''].join('\t'));
     return buffer.toString();

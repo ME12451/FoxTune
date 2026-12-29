@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:foxtune_ini/foxtune_ini.dart';
 
+import 'msl_writer.dart';
+
 /// A MegaLogViewer `.msl` log, read back.
 ///
 /// The layout is the one [MslLogWriter] writes and TunerStudio's text logs
@@ -16,6 +18,7 @@ import 'package:foxtune_ini/foxtune_ini.dart';
 class MslLog {
   MslLog._({
     required this.banner,
+    required this.profile,
     required this.labels,
     required this.units,
     required this.skippedLines,
@@ -28,7 +31,7 @@ class MslLog {
 
   /// Reads [text] as a log.
   ///
-  /// Throws [FormatException] when there is no row of column headings.
+  /// Throws [FormatException] for missing headings or invalid profile data.
   factory MslLog.parse(String text) {
     final banner = <String>[];
     List<String>? labels;
@@ -72,6 +75,7 @@ class MslLog {
     }
     return MslLog._(
       banner: banner,
+      profile: _readProfile(banner, labels.length),
       labels: labels,
       units: [
         for (var i = 0; i < labels.length; i++)
@@ -87,6 +91,28 @@ class MslLog {
   /// Lines before the headings, quotes removed: the signature and capture
   /// date, as FoxTune and TunerStudio write them.
   final List<String> banner;
+
+  /// Recorded identifiers and requested rates, in column order. Ordinary
+  /// FoxTune and TunerStudio logs have no profile banner.
+  final List<({String channel, int hz})>? profile;
+
+  static List<({String channel, int hz})>? _readProfile(
+      List<String> banner, int count) {
+    const prefix = MslLogWriter.profilePrefix;
+    final lines = banner.where((line) => line.startsWith(prefix));
+    if (lines.isEmpty) return null;
+    const invalid =
+        FormatException('The log profile header is incomplete or invalid.');
+    if (lines.length != 1) throw invalid;
+    final entries = lines.single.substring(prefix.length).split(' ');
+    if (entries.length != count) throw invalid;
+    return entries.map((entry) {
+      final separator = entry.indexOf('=');
+      final hz = int.tryParse(entry.substring(separator + 1));
+      if (separator <= 0 || hz == null || hz <= 0) throw invalid;
+      return (channel: entry.substring(0, separator), hz: hz);
+    }).toList();
+  }
 
   /// Column headings, in order.
   final List<String> labels;
@@ -187,6 +213,16 @@ class MslLog {
 /// constant in such an expression comes from [constantResolver].
 class MslChannels {
   MslChannels(this.log, this.definition, {this.constantResolver}) {
+    final profile = log.profile;
+    if (profile != null) {
+      final fastest = profile.map((c) => c.hz).reduce((a, b) => a > b ? a : b);
+      for (final (index, column) in profile.indexed) {
+        columns.putIfAbsent(column.channel, () => index);
+        if (column.hz < fastest) held.add(column.channel);
+      }
+      return;
+    }
+
     final byLabel = <String, List<String>>{};
     for (final entry in definition.datalog) {
       byLabel.putIfAbsent(entry.label, () => []).add(entry.channel);
@@ -226,6 +262,9 @@ class MslChannels {
   /// The column each recorded channel is in.
   final Map<String, int> columns = {};
 
+  /// Channels that can repeat an earlier sample on a later row.
+  final Set<String> held = {};
+
   /// Headings that match no channel of the definition.
   final List<String> unmatched = [];
 
@@ -263,7 +302,11 @@ class MslChannels {
   ///
   /// A recorded channel is read from its cell, blank as `null`: the log saying
   /// nothing is not a reason to work the value out some other way.
-  double? Function(String name) row(int row) {
+  ///
+  /// [onRead] sees the inputs actually used, including those of computed
+  /// channels. A conditional expression only reads its selected branch.
+  double? Function(String name) row(int row,
+      {void Function(String name, double? value)? onRead}) {
     final cache = <String, double?>{};
     final resolving = <String>{};
 
@@ -283,6 +326,7 @@ class MslChannels {
           value = constantResolver?.call(name);
         }
         cache[name] = value;
+        onRead?.call(name, value);
         return value;
       } finally {
         resolving.remove(name);

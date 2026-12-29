@@ -4,29 +4,34 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:foxtune_app/src/app_settings/app_settings.dart';
 import 'package:foxtune_app/src/connection/connection_controller.dart';
 import 'package:foxtune_app/src/connection/connection_state.dart';
 import 'package:foxtune_app/src/logging/log_profiles.dart';
 import 'package:foxtune_app/src/logging/log_profiles_screen.dart';
 import 'package:foxtune_app/src/storage/json_store.dart';
+import 'package:foxtune_app/src/window/window_controls.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 import 'package:foxtune_protocol/foxtune_protocol.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
 import 'package:foxtune_tune/foxtune_tune.dart';
+
+import 'fake_window.dart';
 
 class _Connected extends ConnectionController {
   _Connected(this.definition);
   final IniDocument definition;
 
   @override
-  EcuConnectionState build() => EcuConnected(
+  EcuConnectionState build() => connected('epicEFI test');
+
+  void switchTo(EcuConnectionState next) => state = next;
+
+  EcuConnected connected(String signature) => EcuConnected(
     port: const EcuPort(address: 'test'),
-    identification: const EcuIdentification(
-      signature: 'epicEFI test',
-      version: 'test',
-    ),
+    identification: EcuIdentification(signature: signature, version: 'test'),
     signatureStatus: SignatureStatus.matched,
-    expectedSignature: 'epicEFI test',
+    expectedSignature: signature,
     definition: definition,
   );
 }
@@ -62,6 +67,7 @@ entry = rpm, "RPM", int, "%d"
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('New profile'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Live data limit: 30 Hz'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Profile name'),
         'Pedal log',
@@ -78,13 +84,97 @@ entry = rpm, "RPM", int, "%d"
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save profile'));
       await tester.pumpAndSettle();
-      expect(container.read(logProfilesProvider).requireValue.active?.groups, {
+      final provider = logProfilesProvider(
+        container.read(connectionProvider) as EcuConnected,
+      );
+      expect(container.read(provider).requireValue.active?.groups, {
         'pps1': 1,
         'pps2': 1,
       });
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final switchFamily in [false, true]) {
+    testWidgets(
+      'save to the original ECU after a ${switchFamily ? 'family change' : 'disconnect'}',
+      (tester) async {
+        final directory = Directory.systemTemp.createTempSync(
+          'profiles-switch',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final store = JsonStore(() async => directory);
+        await store.write('log-profiles/speeduino.json', {
+          'active': 'Other',
+          'profiles': {
+            'Other': const LogProfile(
+              name: 'Other',
+              groups: {'rpm': 2},
+            ).toJson(),
+          },
+        });
+        final before = await store.read('log-profiles/speeduino.json');
+        final connection = _Connected(
+          IniParser().parse('''
+[Datalog]
+entry = time, "Time", float, "%.3f"
+entry = rpm, "RPM", int, "%d"
+'''),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            connectionProvider.overrideWith(() => connection),
+            jsonStoreProvider.overrideWithValue(store),
+            initialAppSettingsProvider.overrideWithValue(
+              const AppSettings(liveDataRate: 50),
+            ),
+            windowControlsProvider.overrideWithValue(FakeWindow()),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: LogProfilesScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Close'), findsOneWidget);
+        await tester.tap(find.byTooltip('New profile'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Close'), findsOneWidget);
+        expect(find.textContaining('Live data limit: 50 Hz'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Profile name'),
+          'Ride',
+        );
+        await tester.tap(find.text('Select shown'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Assign to group 1'));
+        await tester.pumpAndSettle();
+        connection.switchTo(
+          switchFamily
+              ? connection.connected('Speeduino test')
+              : const EcuDisconnected(),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save profile'));
+        await tester.pumpAndSettle();
+        expect(await store.read('log-profiles/unknown.json'), isNull);
+        expect(await store.read('log-profiles/speeduino.json'), before);
+        expect(
+          await store.read('log-profiles/epicefi.json'),
+          containsPair('active', 'Ride'),
+        );
+        expect(find.text('Ride'), findsNothing);
+        if (switchFamily) expect(find.text('Other'), findsOneWidget);
+        connection.switchTo(connection.connected('epicEFI updated'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ride'), findsOneWidget);
+      },
+    );
+  }
+
   test('CSV preserves all four group rates and channel assignments', () {
     final profile = LogProfile.fromCsv(
       'Test',
@@ -137,8 +227,9 @@ entry = other, "Other", int, "%d"
     }
     await recorder.stop();
     final lines = await file.readAsLines();
-    expect(lines[2], 'Time\tFast\tSlow');
-    expect(lines.skip(4), [
+    expect(lines[2], '"FoxTune profile Hz: time=50 fast=50 slow=10"');
+    expect(lines[3], 'Time\tFast\tSlow');
+    expect(lines.skip(5), [
       '0.000\t0\t0',
       '0.020\t20\t0',
       '0.040\t40\t0',

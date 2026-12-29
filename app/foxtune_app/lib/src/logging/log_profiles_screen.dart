@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:foxtune_ini/foxtune_ini.dart';
 
+import '../app_settings/app_settings.dart';
 import '../connection/connection_controller.dart';
 import '../connection/connection_state.dart';
 import '../files/file_saving.dart';
+import '../window/window_app_bar.dart';
 import 'log_profiles.dart';
 
 class LogProfilesScreen extends ConsumerWidget {
@@ -16,27 +18,34 @@ class LogProfilesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final connection = ref.watch(connectionProvider);
-    final definition = connection is EcuConnected
-        ? connection.definition
-        : null;
-    final state = ref.watch(logProfilesProvider);
+    if (connection is! EcuConnected || connection.definition == null) {
+      return const Scaffold(
+        appBar: WindowAppBar(title: Text('Log profiles')),
+        body: Center(child: Text('Connect to an ECU with an INI first.')),
+      );
+    }
+    final definition = connection.definition!;
+    final provider = logProfilesProvider(connection);
+    final controller = ref.read(provider.notifier);
+    final state = ref.watch(provider);
     final profiles = state.value;
     return Scaffold(
-      appBar: AppBar(
+      appBar: WindowAppBar(
         title: const Text('Log profiles'),
         actions: [
-          if (definition != null && profiles != null) ...[
+          if (profiles != null) ...[
             IconButton(
               tooltip: 'Import CSV',
               icon: const Icon(Icons.file_upload_outlined),
-              onPressed: () => _import(context, ref, definition, profiles),
+              onPressed: () =>
+                  _import(context, ref, controller, definition, profiles),
             ),
             IconButton(
               tooltip: 'New profile',
               icon: const Icon(Icons.add),
               onPressed: () => _edit(
                 context,
-                ref,
+                controller,
                 definition,
                 profiles,
                 const LogProfile(name: ''),
@@ -45,86 +54,78 @@ class LogProfilesScreen extends ConsumerWidget {
           ],
         ],
       ),
-      body: definition == null
-          ? const Center(child: Text('Connect to an ECU with an INI first.'))
-          : state.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(child: Text('$error')),
-              data: (profiles) => ListView(
-                children: [
-                  ListTile(
-                    leading: Icon(
-                      profiles.active == null
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_off,
-                    ),
-                    title: const Text('All INI channels'),
-                    subtitle: const Text('Uses the app’s Log rate setting'),
-                    onTap: () => ref
-                        .read(logProfilesProvider.notifier)
-                        .save(LogProfiles(profiles: profiles.profiles)),
-                  ),
-                  for (final profile in profiles.profiles.values)
-                    ListTile(
-                      leading: Icon(
-                        profiles.activeName == profile.name
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off,
-                      ),
-                      title: Text(profile.name),
-                      subtitle: Text(
-                        '${profile.channelRates.length} enabled channels',
-                      ),
-                      onTap: () => ref
-                          .read(logProfilesProvider.notifier)
-                          .save(
-                            LogProfiles(
-                              profiles: profiles.profiles,
-                              activeName: profile.name,
-                            ),
-                          ),
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (action) async {
-                          switch (action) {
-                            case 'edit':
-                              await _edit(
-                                context,
-                                ref,
-                                definition,
-                                profiles,
-                                profile,
-                                previousName: profile.name,
-                              );
-                            case 'export':
-                              await _export(context, ref, profile);
-                            case 'delete':
-                              await _delete(
-                                context,
-                                ref,
-                                profiles,
-                                profile.name,
-                              );
-                          }
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'edit', child: Text('Edit')),
-                          PopupMenuItem(
-                            value: 'export',
-                            child: Text('Export CSV'),
-                          ),
-                          PopupMenuItem(value: 'delete', child: Text('Delete')),
-                        ],
-                      ),
-                    ),
-                ],
+      body: state.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('$error')),
+        data: (profiles) => ListView(
+          children: [
+            ListTile(
+              leading: Icon(
+                profiles.active == null
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
               ),
+              title: const Text('All INI channels'),
+              subtitle: const Text('Uses the app’s Log rate setting'),
+              onTap: () =>
+                  controller.save(LogProfiles(profiles: profiles.profiles)),
             ),
+            for (final profile in profiles.profiles.values)
+              ListTile(
+                leading: Icon(
+                  profiles.activeName == profile.name
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                title: Text(profile.name),
+                subtitle: Text(
+                  '${profile.channelRates.length} enabled channels',
+                ),
+                onTap: () => controller.save(
+                  LogProfiles(
+                    profiles: profiles.profiles,
+                    activeName: profile.name,
+                  ),
+                ),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (action) async {
+                    switch (action) {
+                      case 'edit':
+                        await _edit(
+                          context,
+                          controller,
+                          definition,
+                          profiles,
+                          profile,
+                          previousName: profile.name,
+                        );
+                      case 'export':
+                        await _export(context, ref, profile);
+                      case 'delete':
+                        await _delete(
+                          context,
+                          controller,
+                          profiles,
+                          profile.name,
+                        );
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem(value: 'export', child: Text('Export CSV')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
   Future<void> _edit(
     BuildContext context,
-    WidgetRef ref,
+    LogProfilesController controller,
     IniDocument definition,
     LogProfiles profiles,
     LogProfile profile, {
@@ -145,14 +146,15 @@ class LogProfilesScreen extends ConsumerWidget {
     final updated = {...profiles.profiles};
     if (previousName != null) updated.remove(previousName);
     updated[result.name] = result;
-    await ref
-        .read(logProfilesProvider.notifier)
-        .save(LogProfiles(profiles: updated, activeName: result.name));
+    await controller.save(
+      LogProfiles(profiles: updated, activeName: result.name),
+    );
   }
 
   Future<void> _import(
     BuildContext context,
     WidgetRef ref,
+    LogProfilesController controller,
     IniDocument definition,
     LogProfiles profiles,
   ) async {
@@ -167,11 +169,13 @@ class LogProfilesScreen extends ConsumerWidget {
       final name = file.name.substring(0, file.name.length - 4);
       await _edit(
         context,
-        ref,
+        controller,
         definition,
         profiles,
         LogProfile.fromCsv(name, file.text),
       );
+    } on FormatException catch (error) {
+      if (context.mounted) _message(context, error.message);
     } on Exception catch (error) {
       if (context.mounted) _message(context, '$error');
     }
@@ -199,7 +203,7 @@ class LogProfilesScreen extends ConsumerWidget {
 
   Future<void> _delete(
     BuildContext context,
-    WidgetRef ref,
+    LogProfilesController controller,
     LogProfiles profiles,
     String name,
   ) async {
@@ -220,16 +224,12 @@ class LogProfilesScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    await ref
-        .read(logProfilesProvider.notifier)
-        .save(
-          LogProfiles(
-            profiles: {...profiles.profiles}..remove(name),
-            activeName: profiles.activeName == name
-                ? null
-                : profiles.activeName,
-          ),
-        );
+    await controller.save(
+      LogProfiles(
+        profiles: {...profiles.profiles}..remove(name),
+        activeName: profiles.activeName == name ? null : profiles.activeName,
+      ),
+    );
   }
 }
 
@@ -237,7 +237,7 @@ void _message(BuildContext context, String message) =>
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
 
-class _ProfileEditor extends StatefulWidget {
+class _ProfileEditor extends ConsumerStatefulWidget {
   const _ProfileEditor({
     required this.definition,
     required this.profile,
@@ -248,10 +248,10 @@ class _ProfileEditor extends StatefulWidget {
   final Set<String> reservedNames;
 
   @override
-  State<_ProfileEditor> createState() => _ProfileEditorState();
+  ConsumerState<_ProfileEditor> createState() => _ProfileEditorState();
 }
 
-class _ProfileEditorState extends State<_ProfileEditor> {
+class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
   late String _name = widget.profile.name;
   late final _rates = [...widget.profile.rates];
   late final _assignments = {...widget.profile.groups};
@@ -287,6 +287,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final limit = ref.watch(appSettingsProvider.select((s) => s.liveDataRate));
     final channels = {..._labels.keys, ..._assignments.keys}
         .where(
           (channel) =>
@@ -297,7 +298,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         )
         .toList();
     return Scaffold(
-      appBar: AppBar(
+      appBar: WindowAppBar(
         title: const Text('Edit log profile'),
         actions: [
           TextButton(onPressed: _save, child: const Text('Save profile')),
@@ -352,6 +353,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                         ),
                       ),
                     ],
+                  ),
+                  Text(
+                    'Live data limit: $limit Hz. A slow connection can reduce it.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   TextField(
                     decoration: const InputDecoration(

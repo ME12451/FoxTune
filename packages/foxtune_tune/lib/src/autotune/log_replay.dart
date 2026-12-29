@@ -1,6 +1,7 @@
 import 'package:foxtune_ini/foxtune_ini.dart';
 
 import '../msl_reader.dart';
+import '../msl_writer.dart';
 import '../table_view.dart';
 import '../temperature_scale.dart';
 import '../tune_state.dart';
@@ -116,18 +117,45 @@ abstract final class LogReplay {
     final axes = [
       tuner.table.table.xBins.channel,
       tuner.table.table.yBins.channel,
+      tuner.target.table.xBins.channel,
+      tuner.target.table.yBins.channel,
     ].whereType<String>();
-    channels.prepare([
+    final inputs = {
       ...axes,
-      ...[
-        tuner.target.table.xBins.channel,
-        tuner.target.table.yBins.channel,
-      ].whereType<String>(),
       config.measuredChannel,
       config.egoCorrectionChannel,
       for (final filter in config.channelFilters) filter.channel,
-      ...VeAutotuner.runningVeChannels,
-    ]);
+      ...VeAutotuner.runningVeChannels.where(channels.columns.containsKey),
+      if (config.activeCondition case final condition?)
+        ...?CompiledExpression.tryCompile(condition)?.references,
+      if (settings.customFilter.isNotEmpty &&
+          config.standardFilters.any((f) => f.id == 'std_Custom'))
+        ...?CompiledExpression.tryCompile(settings.customFilter)?.references,
+    };
+    channels.prepare(inputs);
+
+    // A filter can be optional on firmware that never reports its channel.
+    // A profile leaving it out must not disable the filter on firmware that
+    // normally logs it. Use the same [Datalog] conditions as the recorder.
+    final missing = MslLogWriter.forDefinition(
+      tune.definition,
+      constantResolver: tuner.resolver.resolve,
+    ).columns.map((entry) => entry.channel).toSet()
+      ..removeAll(channels.columns.keys);
+    String? problem;
+    String? blank;
+    void check(String name, double? value) {
+      if (missing.contains(name)) {
+        problem ??= 'This log is missing "$name", which autotuning needs. '
+            'Record it with the other autotune channels.';
+      } else if (channels.held.contains(name)) {
+        problem ??= 'This log records "$name" at a slower rate and repeats '
+            'old readings. Record all autotune channels at the fastest rate.';
+      } else if ((value == null || !value.isFinite) &&
+          channels.columns.containsKey(name)) {
+        blank ??= name;
+      }
+    }
 
     for (final channel in {...axes, config.measuredChannel}) {
       if (!_everRead(channels, channel)) {
@@ -150,8 +178,19 @@ abstract final class LogReplay {
     double? previous;
     for (var row = 0; row < log.rowCount; row++) {
       final seconds = log.valueAt(row, time);
-      if (seconds == null) {
+      if (seconds == null || !seconds.isFinite) {
         skip('No time');
+        continue;
+      }
+      // Check even the inputs a short-circuited filter might not reach.
+      // In particular, a missing trim would otherwise look like 100%.
+      blank = null;
+      final read = channels.row(row, onRead: check);
+      inputs.forEach(read);
+      if (problem != null) return blocked(problem!);
+      if (blank != null) {
+        tuner.interrupt();
+        skip('No reading of "$blank"');
         continue;
       }
       // Across a break the engine may have been anywhere, so it has to be
@@ -163,7 +202,7 @@ abstract final class LogReplay {
       previous = seconds;
 
       final outcome = tuner.offer(
-        channels.row(row),
+        read,
         epoch.add(Duration(microseconds: (seconds * 1e6).round())),
       );
       if (!outcome.accepted) skip(_reasonFor(outcome));

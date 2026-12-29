@@ -19,6 +19,7 @@ import 'package:foxtune_protocol/foxtune_protocol.dart';
 import 'package:foxtune_protocol/io.dart';
 import 'package:foxtune_protocol/testing.dart';
 import 'package:foxtune_transport/foxtune_transport.dart';
+import 'package:foxtune_tune/foxtune_tune.dart' show MslChannels, MslLog;
 
 /// The connection on an isolate of its own, as the app makes it: commands,
 /// live data and logging all on an `EcuWorker`, against a simulated Speeduino
@@ -141,13 +142,16 @@ void main() {
   test('the worker uses the selected profile for its MSL columns', () async {
     final container = containerFor();
     await connect(container);
-    await container.read(logProfilesProvider.future);
+    final provider = logProfilesProvider(
+      container.read(connectionProvider) as EcuConnected,
+    );
+    await container.read(provider.future);
     const profile = LogProfile(
       name: 'Two channels',
       groups: {'rpm': 4, 'map': 1},
     );
     await container
-        .read(logProfilesProvider.notifier)
+        .read(provider.notifier)
         .save(
           const LogProfiles(
             profiles: {'Two channels': profile},
@@ -161,9 +165,33 @@ void main() {
     final session = container.read(logSessionProvider);
     expect(session.error, isNull);
     expect(session.rows, greaterThan(0));
+    final msl = MslLog.parse(File(session.path!).readAsStringSync());
+    expect(msl.labels, unorderedEquals(['Time', 'RPM', 'MAP']));
+    expect(MslChannels(msl, speeduino).held, {'map'});
+  });
+
+  test('an unavailable profile explains why recording did not start', () async {
+    final container = containerFor();
+    await connect(container);
+    final provider = logProfilesProvider(
+      container.read(connectionProvider) as EcuConnected,
+    );
+    await container.read(provider.future);
+    const profile = LogProfile(name: 'Old INI', groups: {'gone': 1});
+    await container
+        .read(provider.notifier)
+        .save(
+          const LogProfiles(
+            profiles: {'Old INI': profile},
+            activeName: 'Old INI',
+          ),
+        );
+    await container.read(logSessionProvider.notifier).start();
+    final session = container.read(logSessionProvider);
+    expect(session.recording, isFalse);
     expect(
-      File(session.path!).readAsLinesSync()[2].split('\t'),
-      unorderedEquals(['Time', 'RPM', 'MAP']),
+      session.error,
+      'The selected log profile has no enabled channels in this INI.',
     );
   });
 

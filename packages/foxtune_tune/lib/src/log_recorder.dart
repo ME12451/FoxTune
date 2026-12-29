@@ -39,7 +39,7 @@ class LogRecorder {
   /// Target sample rates for the selected channels. An empty map records all
   /// INI channels at the same rate.
   final Map<String, int> channelRates;
-  final _activeRates = <int>{};
+  final _slowerRates = <int>{};
   Duration _rowSpacing = Duration.zero;
   final _heldValues = <String, double?>{};
   final _dueByRate = <int, DateTime>{};
@@ -82,12 +82,8 @@ class LogRecorder {
       definition,
       probe: probe,
       constantResolver: constantResolver,
-      selectedChannels: channelRates.isEmpty ? null : channelRates.keys.toSet(),
+      channelRates: channelRates,
     );
-    if (channelRates.isNotEmpty &&
-        !writer.columns.any((column) => column.channel != 'time')) {
-      throw StateError('None of the selected channels are available.');
-    }
     await file.parent.create(recursive: true);
     // Held open for the life of the recording and closed by stop(); the
     // analyzer cannot see across that hand-off.
@@ -103,17 +99,15 @@ class LogRecorder {
     _due = null;
     _heldValues.clear();
     _dueByRate.clear();
-    _activeRates
+    final fastest = writer.rowRate;
+    _slowerRates
       ..clear()
-      ..addAll(writer.columns.map((c) => channelRates[c.channel]).nonNulls);
-    _rowSpacing = _activeRates.isEmpty
+      ..addAll(writer.channelRates.values)
+      ..remove(fastest);
+    _rowSpacing = fastest == null
         ? spacing
         : Duration(
-            microseconds: (1000000 /
-                    _activeRates.reduce(
-                      (a, b) => a > b ? a : b,
-                    ))
-                .round());
+            microseconds: (Duration.microsecondsPerSecond / fastest).round());
   }
 
   /// Appends [snapshot] as a row - unless it comes before the next row is
@@ -141,9 +135,11 @@ class LogRecorder {
     }
 
     final first = _first ??= at;
-    if (channelRates.isNotEmpty) {
-      final refreshedRates = <int>{};
-      for (final rate in _activeRates) {
+    if (_slowerRates.isNotEmpty) {
+      // Row spacing already schedules the fastest group. A second clock
+      // could drift after a late sample and repeat its values on a new row.
+      final refreshedRates = {writer.rowRate!};
+      for (final rate in _slowerRates) {
         final interval = (Duration.microsecondsPerSecond / rate).round();
         final next = _dueByRate[rate] ?? at;
         if (at.isBefore(next)) continue;
@@ -151,17 +147,16 @@ class LogRecorder {
         _dueByRate[rate] = next.add(Duration(microseconds: beats * interval));
         refreshedRates.add(rate);
       }
-      for (final column in writer.columns) {
-        final channel = column.channel;
-        if (refreshedRates.contains(channelRates[channel])) {
-          _heldValues[channel] = snapshot[channel];
+      for (final entry in writer.channelRates.entries) {
+        if (refreshedRates.contains(entry.value)) {
+          _heldValues[entry.key] = snapshot[entry.key];
         }
       }
     }
     sink.write(writer.row(
       snapshot,
       at.difference(first),
-      heldValues: channelRates.isEmpty ? null : _heldValues,
+      heldValues: _slowerRates.isEmpty ? null : _heldValues,
     ));
     _rows++;
   }

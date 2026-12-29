@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../connection/connection_controller.dart';
 import '../connection/connection_state.dart';
 import '../storage/json_store.dart';
 
@@ -117,22 +116,24 @@ class LogProfiles {
   LogProfile? get active => profiles[activeName];
 }
 
-final logProfilesProvider =
-    AsyncNotifierProvider<LogProfilesController, LogProfiles>(
+// An editor can outlive its connection. Keep its file and in-memory selection
+// together, even when another family is already on the dashboard.
+final _profilesByFamily =
+    AsyncNotifierProvider.family<LogProfilesController, LogProfiles, String>(
       LogProfilesController.new,
     );
 
+AsyncNotifierProvider<LogProfilesController, LogProfiles> logProfilesProvider(
+  EcuConnected connection,
+) => _profilesByFamily(ecuFamily(connection.identification.signature));
+
 class LogProfilesController extends AsyncNotifier<LogProfiles> {
-  late String _path;
+  LogProfilesController(String family) : _path = 'log-profiles/$family.json';
+
+  final String _path;
 
   @override
   Future<LogProfiles> build() async {
-    final connection = ref.watch(connectionProvider);
-    final signature = connection is EcuConnected
-        ? connection.identification.signature
-        : null;
-    _path = 'log-profiles/${ecuFamily(signature)}.json';
-    if (signature == null) return const LogProfiles();
     final json = await ref.read(jsonStoreProvider).read(_path);
     if (json is! Map) return const LogProfiles();
     final profiles = <String, LogProfile>{};

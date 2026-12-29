@@ -1,7 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:foxtune_protocol/foxtune_protocol.dart' show RealtimeDecoder;
+import 'package:foxtune_protocol/foxtune_protocol.dart'
+    show EcuProtocolException, RealtimeDecoder;
 import 'package:foxtune_protocol/io.dart' show WorkerRecording;
 import 'package:foxtune_tune/foxtune_tune.dart';
 
@@ -54,8 +55,7 @@ class LogController extends Notifier<LogSession> {
   WorkerRecording? _recording;
   bool _starting = false;
 
-  /// What has the whole live data block polled while a log is recorded: a
-  /// log keeps every channel.
+  /// Profile channels, like a full log, need a complete sample.
   late WholeBlockHolders _wholeBlock;
 
   @override
@@ -105,7 +105,8 @@ class LogController extends Notifier<LogSession> {
     final spacing = ref.read(appSettingsProvider).logSpacing;
     _starting = true;
     try {
-      final profile = (await ref.read(logProfilesProvider.future)).active;
+      final profiles = await ref.read(logProfilesProvider(connection).future);
+      final profile = profiles.active;
       if (!identical(connection, ref.read(connectionProvider))) return;
       final available = definition.datalog
           .map((entry) => entry.channel)
@@ -116,9 +117,12 @@ class LogController extends Notifier<LogSession> {
           if (available.contains(entry.key)) entry.key: entry.value,
       };
       if (profile != null && channelRates.isEmpty) {
-        throw StateError(
-          'The selected log profile has no enabled channels in this INI.',
+        state = const LogSession(
+          recording: false,
+          error:
+              'The selected log profile has no enabled channels in this INI.',
         );
+        return;
       }
       final recorder = LogRecorder(
         definition: definition,
@@ -148,15 +152,12 @@ class LogController extends Notifier<LogSession> {
             ).decode(await client.readRealtime(count: size));
       if (!identical(connection, ref.read(connectionProvider))) return;
 
-      final dropped = MslLogWriter.forDefinition(
+      final writer = MslLogWriter.forDefinition(
         definition,
         probe: probe,
         constantResolver: resolve,
-        selectedChannels: profile == null ? null : channelRates.keys.toSet(),
-      ).dropped;
-      if (profile != null && dropped.length == channelRates.length) {
-        throw StateError('None of the selected channels are available.');
-      }
+        channelRates: channelRates,
+      );
 
       final worker = ref.read(connectionProvider.notifier).worker;
       if (worker != null && ref.read(realtimeMonitorProvider) != null) {
@@ -177,7 +178,7 @@ class LogController extends Notifier<LogSession> {
             if (!identical(_recording, recording)) return;
             _recording = null;
             _wholeBlock.release(this);
-            state = LogSession(recording: false, error: '$error');
+            state = LogSession(recording: false, error: _message(error));
           },
         );
         _wholeBlock.hold(this);
@@ -186,7 +187,7 @@ class LogController extends Notifier<LogSession> {
           path: file.path,
           startedAt: DateTime.now(),
           // Worked out here once, from the same probe the log's columns are.
-          droppedChannels: dropped,
+          droppedChannels: writer.dropped,
         );
         return;
       }
@@ -215,7 +216,7 @@ class LogController extends Notifier<LogSession> {
         droppedChannels: recorder.droppedChannels,
       );
     } on Object catch (error) {
-      state = LogSession(recording: false, error: '$error');
+      state = LogSession(recording: false, error: _message(error));
     } finally {
       _starting = false;
     }
@@ -241,7 +242,7 @@ class LogController extends Notifier<LogSession> {
         state = LogSession(
           recording: false,
           path: session.path,
-          error: '$error',
+          error: _message(error),
         );
       }
       return;
@@ -263,6 +264,12 @@ class LogController extends Notifier<LogSession> {
       droppedChannels: recorder.droppedChannels,
     );
   }
+
+  static String _message(Object error) => switch (error) {
+    StateError(:final message) ||
+    EcuProtocolException(:final message) => message,
+    _ => '$error',
+  };
 
   /// Refreshes the row count shown in the UI.
   void refresh() {
